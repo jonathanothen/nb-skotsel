@@ -286,6 +286,18 @@ class NBS_Lists {
 		return true;
 	}
 
+	/** Tar bort en grundlista som inte längre används (t.ex. märkfärgerna som nu är fasta). */
+	public static function drop_system_list($org_id, $key) {
+		global $wpdb;
+		$list = self::get_by_key($org_id, $key);
+		if (!$list || $list['kind'] !== 'system') {
+			return false;
+		}
+		$wpdb->delete(self::t('list_items'), ['list_id' => $list['id'], 'org_id' => $org_id]);
+		$wpdb->delete(self::t('lists'), ['id' => $list['id'], 'org_id' => $org_id]);
+		return true;
+	}
+
 	// ------------------------------------------------------------ Poster
 
 	private static function row_to_item($r) {

@@ -59,9 +59,6 @@ class NBS_Starter {
 			]],
 			'kategorier'    => ['Aktivitetskategorier', 'Kategorier i driftplanen och för uppgifter.', []],
 			'rutinstatus'   => ['Rutinstatus', 'Hur väl en rutin fungerar (driftplanen).', []],
-			'markfarger'    => ['Märkfärger för drottningar', 'Internationell färg efter årtalets sista siffra.', [
-				['key' => 'slutsiffror', 'label' => 'Årtal som slutar på', 'type' => 'text'],
-			]],
 			'honungssorter' => ['Honungssorter', 'Sorter och typer av honung för partier och spårbarhet.', [
 				['key' => 'beskrivning', 'label' => 'Beskrivning', 'type' => 'textarea'],
 			], [
@@ -191,14 +188,8 @@ class NBS_Starter {
 			NBS_Auth::save_org_settings($org_id, $settings);
 		}
 		self::ensure_treatments($org_id);
-		// Märkfärgerna behövs för drottningarna: en tom lista får standardfärgerna.
-		// add_option är atomär: bara ett av appens samtidiga anrop fyller i listan (en gång).
-		$marks = NBS_Lists::get_by_key($org_id, 'markfarger');
-		if ($marks && !NBS_Lists::items($org_id, $marks['id']) && add_option('nbs_marks_filled_' . $org_id, 1, '', false)) {
-			foreach (self::starter_items()['markfarger'] as $it) {
-				NBS_Lists::save_item($org_id, $marks['id'], $it);
-			}
-		}
+		// Märkfärgerna är fasta i koden (internationella tabellen): den gamla listan tas bort.
+		NBS_Lists::drop_system_list($org_id, 'markfarger');
 	}
 
 	/**
@@ -323,13 +314,6 @@ class NBS_Starter {
 				['name' => 'Centrallager Österbo', 'data' => ['beskrivning' => 'Ladugården, pallstallage och hyllsystem.']],
 				['name' => 'Honungshuset', 'data' => ['beskrivning' => 'Burkar, etiketter och färdig honung.']],
 			],
-			'markfarger'   => [
-				['name' => 'Vit', 'color' => '#F5F5F0', 'data' => ['slutsiffror' => '1, 6']],
-				['name' => 'Gul', 'color' => '#F2C230', 'data' => ['slutsiffror' => '2, 7']],
-				['name' => 'Röd', 'color' => '#D0342C', 'data' => ['slutsiffror' => '3, 8']],
-				['name' => 'Grön', 'color' => '#3F9142', 'data' => ['slutsiffror' => '4, 9']],
-				['name' => 'Blå', 'color' => '#2F6DB5', 'data' => ['slutsiffror' => '5, 0']],
-			],
 		];
 	}
 
@@ -340,7 +324,7 @@ class NBS_Starter {
 	public static function import($org_id) {
 		self::ensure_system_lists($org_id);
 		$added = 0;
-		$order = ['ramformat', 'kupsystem', 'material', 'linjer', 'fodertyper', 'behandling', 'bigardstyper', 'slingor', 'kategorier', 'rutinstatus', 'markfarger', 'lagerplatser'];
+		$order = ['ramformat', 'kupsystem', 'material', 'linjer', 'fodertyper', 'behandling', 'bigardstyper', 'slingor', 'kategorier', 'rutinstatus', 'lagerplatser'];
 		$all   = self::starter_items();
 		foreach ($order as $key) {
 			$list = NBS_Lists::get_by_key($org_id, $key);

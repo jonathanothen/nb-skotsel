@@ -519,8 +519,7 @@ class NBS_Entities {
 		}, $rows);
 	}
 
-	/** Märkfärg för ett årtal enligt listan "Märkfärger" (slutsiffror). */
-	/** Internationella märkfärger efter årtalets slutsiffra (reserv när listan saknar en siffra). */
+	/** Internationella märkfärger efter årtalets slutsiffra. De är fasta och går inte att ändra. */
 	const STANDARD_MARKS = [
 		0 => ['Blå', '#2F6DB5'], 5 => ['Blå', '#2F6DB5'],
 		1 => ['Vit', '#F5F5F0'], 6 => ['Vit', '#F5F5F0'],
@@ -529,25 +528,12 @@ class NBS_Entities {
 		4 => ['Grön', '#3F9142'], 9 => ['Grön', '#3F9142'],
 	];
 
-	public static function mark_colors($org_id) {
-		static $cache = [];
-		if (isset($cache[$org_id])) {
-			return $cache[$org_id];
-		}
+	public static function mark_colors($org_id = 0) {
 		$out = [];
 		foreach (self::STANDARD_MARKS as $d => $m) {
 			$out[$d] = ['name' => $m[0], 'color' => $m[1]];
 		}
-		$list = NBS_Lists::get_by_key($org_id, 'markfarger');
-		if ($list) {
-			foreach (NBS_Lists::items($org_id, $list['id']) as $it) {
-				$digits = (string) ($it['data']->slutsiffror ?? '');
-				foreach (preg_split('/\D+/', $digits, -1, PREG_SPLIT_NO_EMPTY) as $d) {
-					$out[(int) $d % 10] = ['name' => $it['name'], 'color' => $it['color'] ?: '#999999'];
-				}
-			}
-		}
-		return $cache[$org_id] = $out;
+		return $out;
 	}
 
 	/** Hela registret i ett anrop (en biodlare har några hundra rader, inte miljoner). */
