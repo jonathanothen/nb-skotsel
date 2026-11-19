@@ -471,6 +471,9 @@ function NewQueenFields( { value, onChange } ) {
 				<FieldInput field={ { key: 'nq_code', label: 'Drottning (id)', type: 'text', required: true } } value={ value.code } onChange={ set( 'code' ) } />
 				<FieldInput field={ { key: 'nq_year', label: 'Kläckningsår', type: 'number' } } value={ value.year } onChange={ set( 'year' ) } />
 			</div>
+			{ value.year && reg.marks && reg.marks[ Number( value.year ) % 10 ] && (
+				<p className="nbs-markline"><span className="nbs-qdot" style={ { background: reg.marks[ Number( value.year ) % 10 ].color } } /> Märkfärg för { value.year }: <strong>{ reg.marks[ Number( value.year ) % 10 ].name.toLowerCase() }</strong></p>
+			) }
 			<div className="nbs-form-row">
 				<FieldInput field={ { key: 'nq_status', label: 'Status', type: 'select', noEmpty: true, options: QUEEN_STATUS.filter( ( s ) => QUEEN_ACTIVE.includes( s[ 0 ] ) ) } } value={ value.status } onChange={ set( 'status' ) } />
 				<FieldInput field={ { key: 'nq_mating', label: 'Parning', type: 'select', noEmpty: true, options: MATING } } value={ value.mating } onChange={ set( 'mating' ) } />
@@ -489,7 +492,7 @@ function NewQueenFields( { value, onChange } ) {
 
 const OLD_STATUS = QUEEN_STATUS.filter( ( s ) => ! QUEEN_ACTIVE.includes( s[ 0 ] ) );
 
-function QueenModal( { c, onClose } ) {
+export function QueenModal( { c, onClose } ) {
 	const reg = useRegister();
 	const [ mode, setMode ] = useState( 'new' );
 	const [ queenId, setQueenId ] = useState( '' );

@@ -191,6 +191,14 @@ class NBS_Starter {
 			NBS_Auth::save_org_settings($org_id, $settings);
 		}
 		self::ensure_treatments($org_id);
+		// Märkfärgerna behövs för drottningarna: en tom lista får standardfärgerna.
+		// add_option är atomär: bara ett av appens samtidiga anrop fyller i listan (en gång).
+		$marks = NBS_Lists::get_by_key($org_id, 'markfarger');
+		if ($marks && !NBS_Lists::items($org_id, $marks['id']) && add_option('nbs_marks_filled_' . $org_id, 1, '', false)) {
+			foreach (self::starter_items()['markfarger'] as $it) {
+				NBS_Lists::save_item($org_id, $marks['id'], $it);
+			}
+		}
 	}
 
 	/**

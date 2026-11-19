@@ -759,3 +759,4 @@ ol.nbs-sheet-boxes { counter-reset: none; li::before { content: '□ '; } }
 .nbs-dev-chart { margin-top: 12px; }
 .nbs-linechart { margin: 0; svg { width: 100%; height: auto; display: block; } }
 .nbs-linechart-legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; margin-top: 6px; span { display: inline-flex; align-items: center; gap: 6px; } i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; } }
+.nbs-markline { display: flex; align-items: center; gap: 8px; margin: -4px 0 10px; .nbs-qdot { width: 16px; height: 16px; } }

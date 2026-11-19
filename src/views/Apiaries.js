@@ -8,6 +8,7 @@ import { readPlaces, matchPlaces } from '../kml';
 import { EntityForm, FieldsModal, History, Fill, QueenBadge, StatusBadge, CustomValues } from '../reg-ui';
 import MapView from '../MapView';
 import RoutePlanner from './RoutePlanner';
+import { QueenModal } from './Colonies';
 import { googleTo, appleTo } from '../geo';
 import { useStock, StockModal, Contents } from '../stock';
 
@@ -147,6 +148,7 @@ function ApiaryDetail( { id } ) {
 	const [ editing, setEditing ] = useState( false );
 	const [ adding, setAdding ] = useState( false );
 	const [ showEnded, setShowEnded ] = useState( false );
+	const [ queenFor, setQueenFor ] = useState( null );
 	const a = reg.apiary[ id ];
 	if ( ! a ) {
 		return <div className="nbs-page"><a className="nbs-back" href={ href( 'bigardar' ) }>← Alla bigårdar</a><Empty title="Bigården finns inte" /></div>;
@@ -166,7 +168,11 @@ function ApiaryDetail( { id } ) {
 							<td><a href={ href( 'samhallen/' + c.id ) }><strong>{ c.code }</strong></a></td>
 							<td data-label="Status"><StatusBadge status={ c.status } /></td>
 							<td data-label="Kupa">{ c.hive_id && reg.hive[ c.hive_id ] ? reg.hive[ c.hive_id ].label : '–' }</td>
-							<td data-label="Drottning"><QueenBadge q={ reg.queen[ c.queen_id ] } /></td>
+							<td data-label="Drottning">
+								{ reg.queen[ c.queen_id ] || ! me.can.write || ! COLONY_ACTIVE.includes( c.status )
+									? <QueenBadge q={ reg.queen[ c.queen_id ] } />
+									: <button type="button" className="nbs-link-btn" onClick={ () => setQueenFor( c ) }>+ Lägg in drottning</button> }
+							</td>
 							<td data-label="Styrka">{ c.strength ?? '–' }</td>
 						</tr>
 					) ) }
@@ -237,6 +243,7 @@ function ApiaryDetail( { id } ) {
 
 			{ editing && <EntityForm type="apiary" item={ a } onClose={ ( deleted ) => ( setEditing( false ), deleted && go( 'bigardar' ) ) } /> }
 			{ adding && <EntityForm type="colony" preset={ { apiary_id: id } } onClose={ () => setAdding( false ) } /> }
+			{ queenFor && <QueenModal c={ queenFor } onClose={ () => setQueenFor( null ) } /> }
 		</div>
 	);
 }
