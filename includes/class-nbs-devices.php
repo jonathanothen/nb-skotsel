@@ -137,7 +137,7 @@ class NBS_Devices {
 			$limit = max(3 * HOUR_IN_SECONDS, (int) ($row['interval_s'] ?: 3600) * 2.5);
 			$seen  = $row['last_seen'] ? strtotime($row['last_seen'] . ' UTC') : 0;
 			if (!$seen || time() - $seen > $limit) {
-				$alerts[] = ['type' => 'tyst', 'text' => $seen ? 'Vågen har varit tyst sedan ' . wp_date('j M H:i', $seen) . '.' : 'Vågen har inte hört av sig än.'];
+				$alerts[] = ['type' => 'tyst', 'text' => $seen ? 'Offline sedan ' . wp_date('j M H:i', $seen) . '.' : 'Offline: vågen har inte hört av sig än.'];
 			}
 			if ($row['battery_v'] !== null && (float) $row['battery_v'] < self::LOW_BATTERY_V) {
 				$alerts[] = ['type' => 'batteri', 'text' => 'Lågt batteri (' . number_format((float) $row['battery_v'], 2, ',', '') . ' V).'];
