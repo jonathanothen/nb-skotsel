@@ -497,6 +497,9 @@ class NBS_Rest {
 		self::route('/devices/claim', 'POST', function (WP_REST_Request $r) {
 			return self::out(NBS_Devices::claim((string) $r['device_id'], (string) $r['claim_code']));
 		}, 'can_write');
+		self::route('/devices/pairing', 'POST', function () {
+			return self::out(NBS_Devices::pairing());
+		}, 'can_write');
 		self::route('/devices/demo', 'POST', function () {
 			return self::out(NBS_Devices::demo_create());
 		}, 'can_manage');

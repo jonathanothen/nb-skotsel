@@ -1,4 +1,4 @@
-import { useState } from '@wordpress/element';
+import { useEffect, useState } from '@wordpress/element';
 import { api } from '../api';
 import { href, go } from '../router';
 import { useMe } from '../App';
@@ -107,10 +107,49 @@ function List() {
 
 function ClaimModal( { onClose, onDone } ) {
 	const toast = useToast();
+	const [ pair, setPair ] = useState( null );
+	const [ left, setLeft ] = useState( 0 );
+	const [ legacy, setLegacy ] = useState( false );
 	const [ id, setId ] = useState( '' );
 	const [ code, setCode ] = useState( '' );
 	const [ busy, setBusy ] = useState( false );
-	const submit = async () => {
+
+	const start = async () => {
+		setBusy( true );
+		try {
+			const before = ( await api( 'devices' ) ).map( ( d ) => d.id );
+			const r = await api( 'devices/pairing', { method: 'POST' } );
+			setPair( { code: r.code, until: Date.now() + r.expires_in * 1000, before } );
+		} catch ( e ) {
+			toast( e.message, 'error' );
+		}
+		setBusy( false );
+	};
+
+	// Räknar ned och frågar var fjärde sekund om en ny våg dykt upp.
+	useEffect( () => {
+		if ( ! pair ) {
+			return undefined;
+		}
+		const tick = setInterval( () => setLeft( Math.max( 0, Math.round( ( pair.until - Date.now() ) / 1000 ) ) ), 1000 );
+		const poll = setInterval( async () => {
+			try {
+				const list = await api( 'devices' );
+				const added = list.find( ( d ) => ! pair.before.includes( d.id ) );
+				if ( added ) {
+					onDone( added );
+				}
+			} catch ( e ) {
+				/* nästa varv */
+			}
+		}, 4000 );
+		return () => {
+			clearInterval( tick );
+			clearInterval( poll );
+		};
+	}, [ pair ] ); // eslint-disable-line react-hooks/exhaustive-deps
+
+	const submitLegacy = async () => {
 		setBusy( true );
 		try {
 			onDone( await api( 'devices/claim', { method: 'POST', body: { device_id: id, claim_code: code } } ) );
@@ -119,19 +158,57 @@ function ClaimModal( { onClose, onDone } ) {
 			setBusy( false );
 		}
 	};
+	const mm = Math.floor( left / 60 );
+	const ss = String( left % 60 ).padStart( 2, '0' );
 	return (
-		<Modal title="Lägg till våg" onClose={ onClose } footer={ <><Button variant="ghost" onClick={ onClose }>Avbryt</Button><Button disabled={ busy || ! id || ! code } onClick={ submit }>Lägg till</Button></> }>
-			<div className="nbs-field">
-				<label htmlFor="nbs-dev-id">Id på etiketten</label>
-				<input id="nbs-dev-id" type="text" placeholder="KV-XXXX-XXXX-XXXX" value={ id } onChange={ ( e ) => setId( e.target.value ) } />
-			</div>
-			<div className="nbs-field">
-				<label htmlFor="nbs-dev-code">Claim-kod</label>
-				<input id="nbs-dev-code" type="text" placeholder="XXXX-XXXX-XXXX" value={ code } onChange={ ( e ) => setCode( e.target.value ) } />
-				<small className="nbs-help">Koden används en gång. Efter att vågen kopplats till dig går den inte att använda igen.</small>
-			</div>
+		<Modal title="Lägg till våg" onClose={ onClose } footer={ <Button variant="ghost" onClick={ onClose }>Stäng</Button> }>
+			{ ! pair ? (
+				<>
+					<p>Du parkopplar vågen med en kort kod. Det går på en minut och du behöver varken id eller etikett.</p>
+					<Button disabled={ busy } onClick={ start }>Skapa kod</Button>
+				</>
+			) : (
+				<>
+					<p className="nbs-dev-paircode" aria-live="polite">{ pair.code }</p>
+					<p className="nbs-muted">{ left > 0 ? `Giltig i ${ mm }:${ ss }.` : 'Koden har gått ut. Skapa en ny.' } Den här sidan går vidare av sig själv när vågen hört av sig.</p>
+					<ol>
+						<li>Starta vågen (eller håll BOOT i en sekund om den redan är inställd).</li>
+						<li>Anslut telefonen till Wi-Fi-nätet <strong>Kupvag-XXXX</strong> och öppna sidan som kommer upp.</li>
+						<li>Välj nätverk och lösenord, skriv koden ovan och tryck <em>Spara</em>.</li>
+					</ol>
+					{ left === 0 && <Button onClick={ start }>Skapa ny kod</Button> }
+				</>
+			) }
+			<hr />
+			<button type="button" className="nbs-link-btn" onClick={ () => setLegacy( ! legacy ) } aria-expanded={ legacy }>Har du id och claim-kod från en etikett?</button>
+			{ legacy && (
+				<>
+					<div className="nbs-field">
+						<label htmlFor="nbs-dev-id">Id på etiketten</label>
+						<input id="nbs-dev-id" type="text" placeholder="KV-XXXX-XXXX-XXXX" value={ id } onChange={ ( e ) => setId( e.target.value ) } />
+					</div>
+					<div className="nbs-field">
+						<label htmlFor="nbs-dev-code">Claim-kod</label>
+						<input id="nbs-dev-code" type="text" placeholder="XXXX-XXXX-XXXX" value={ code } onChange={ ( e ) => setCode( e.target.value ) } />
+					</div>
+					<Button disabled={ busy || ! id || ! code } onClick={ submitLegacy }>Lägg till</Button>
+				</>
+			) }
 		</Modal>
 	);
+}
+
+/** Tar bort vågen från kontot (försäljning, byte). Den som tar över parkopplar den med en ny kod. */
+async function releaseDevice( dev ) {
+	if ( ! window.confirm( 'Ta bort vågen från ditt konto?\n\nVågens mätvärden raderas och delningar tas bort, så att nästa ägare börjar med rent. Den som tar över parkopplar den med en egen kod.' ) ) {
+		return;
+	}
+	try {
+		await api( `devices/${ dev.id }/release`, { method: 'POST' } );
+		go( 'vagar' );
+	} catch ( e ) {
+		window.alert( e.message );
+	}
 }
 
 /* ------------------------------------------------------------------ Detalj */
@@ -189,6 +266,7 @@ function Detail( { id } ) {
 						<Button variant="ghost" onClick={ () => setModal( 'edit' ) }>Namn och kupa</Button>
 						<Button variant="ghost" onClick={ () => setModal( 'cal' ) }>Kalibrera</Button>
 						<Button variant="ghost" onClick={ () => setModal( 'share' ) }>Dela</Button>
+						<Button variant="ghost" onClick={ () => releaseDevice( dev ) }>Sälj eller ta bort</Button>
 					</div>
 				) }
 			</header>
@@ -220,18 +298,7 @@ function Detail( { id } ) {
 function EditModal( { dev, hives, onClose, onSave } ) {
 	const [ name, setName ] = useState( dev.name || '' );
 	const [ hive, setHive ] = useState( dev.hive_id || '' );
-	const release = async () => {
-		if ( ! window.confirm( 'Ta bort vågen från din organisation? Den får en ny claim-kod som visas en gång.' ) ) {
-			return;
-		}
-		try {
-			const r = await api( `devices/${ dev.id }/release`, { method: 'POST' } );
-			window.alert( r.claim_code ? 'Ny claim-kod: ' + r.claim_code + '\nSkriv ner den, den visas inte igen.' : 'Vågen är borttagen.' );
-			go( 'vagar' );
-		} catch ( e ) {
-			window.alert( e.message );
-		}
-	};
+	const release = () => releaseDevice( dev );
 	return (
 		<Modal title="Namn och kupa" onClose={ onClose } footer={ <><Button variant="ghost" onClick={ release }>Ta bort våg</Button><Button onClick={ () => onSave( { name, hive_id: hive || null } ) }>Spara</Button></> }>
 			<div className="nbs-field">

@@ -760,3 +760,6 @@ ol.nbs-sheet-boxes { counter-reset: none; li::before { content: '□ '; } }
 .nbs-linechart { margin: 0; svg { width: 100%; height: auto; display: block; } }
 .nbs-linechart-legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; margin-top: 6px; span { display: inline-flex; align-items: center; gap: 6px; } i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; } }
 .nbs-markline { display: flex; align-items: center; gap: 8px; margin: -4px 0 10px; .nbs-qdot { width: 16px; height: 16px; } }
+
+.nbs-dev-paircode { font-family: 'Fraunces', Georgia, serif; font-size: 44px; letter-spacing: .12em; text-align: center; margin: 8px 0; color: $brown; }
+.nbs-link-btn { background: none; border: 0; padding: 0; color: $honey-dark; text-decoration: underline; cursor: pointer; font: inherit; }

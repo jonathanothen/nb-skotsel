@@ -373,6 +373,8 @@ class NBS_Devices {
 			'claim_hash' => password_hash($code, PASSWORD_DEFAULT), 'claimed_at' => null, 'updated_at' => NBS_DB::now(),
 		], ['id' => $row['id']]);
 		$wpdb->delete(self::t('device_shares'), ['device_id' => $row['id']]);
+		// Mätvärdena hör till den som ägde vågen: de raderas, så att nästa ägare inte ser dem.
+		$wpdb->delete(self::t('readings'), ['device_id' => $row['id']]);
 		NBS_Repo::audit('device', $row['id'], 'delete', ['release' => true]);
 		return ['ok' => true, 'claim_code' => self::format_code($code)];
 	}
@@ -467,13 +469,34 @@ class NBS_Devices {
 			return new WP_Error('nbs_size', 'Fel storlek.', ['status' => 413]);
 		}
 		$id  = self::norm_id($r->get_header('x_kv_id'));
-		$row = $id ? self::get($id) : null;
 		$sig = base64_decode((string) $r->get_header('x_kv_sig'), true);
-		if (!$row || !$row['pubkey'] || !$sig) {
+		if (!$id || !$sig) {
 			return new WP_Error('nbs_auth', 'Avvisad.', ['status' => 401]);
 		}
-		if (openssl_verify($body, $sig, $row['pubkey'], OPENSSL_ALGO_SHA256) !== 1) {
-			return new WP_Error('nbs_auth', 'Avvisad.', ['status' => 401]);
+		$row  = self::get($id);
+		$d0   = json_decode($body, true);
+		$pair = (is_array($d0) && !empty($d0['pair']) && is_string($d0['pair'])) ? self::norm_pair($d0['pair']) : '';
+		if (!$row) {
+			// Första kontakten: bara med en giltig parkopplingskod (skapad från ett konto). Signaturen kontrolleras mot den publika
+			// nyckeln i meddelandet, och id:t måste vara härlett ur nyckeln, så ingen kan ta ett annat id.
+			$row = self::pair_new($id, is_array($d0) ? $d0 : [], $body, $sig, $pair);
+			if (is_wp_error($row)) {
+				return $row;
+			}
+		} else {
+			if (!$row['pubkey'] || openssl_verify($body, $sig, $row['pubkey'], OPENSSL_ALGO_SHA256) !== 1) {
+				return new WP_Error('nbs_auth', 'Avvisad.', ['status' => 401]);
+			}
+			if ($row['status'] === 'oclaimad') {
+				// Ägarbyte: en frigjord våg kopplas till det konto som skapat koden. Utan kod sparas ingenting.
+				if (!$pair) {
+					return new WP_Error('nbs_unclaimed', 'Enheten är inte kopplad till något konto. Parkoppla den med en kod.', ['status' => 403]);
+				}
+				$row = self::pair_claim($row, $pair);
+				if (is_wp_error($row)) {
+					return $row;
+				}
+			}
 		}
 		if ($row['status'] === 'spärrad') {
 			return new WP_Error('nbs_blocked', 'Enheten är spärrad.', ['status' => 403]);
@@ -542,6 +565,96 @@ class NBS_Devices {
 		}
 		$wpdb->update(self::t('devices'), $upd, ['id' => $id]);
 		return self::ingest_reply(self::get($id));
+	}
+
+	/* ------------------------------------------------------------ Parkoppling */
+
+	const PAIR_TTL = 900;
+
+	public static function norm_pair($code) {
+		return strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) $code));
+	}
+
+	private static function pair_key($code) {
+		return 'nbs_pair_' . hash('sha256', $code . wp_salt('auth'));
+	}
+
+	/** Skapar en kod (sex tecken, giltig en kvart) för det konto som är inloggat. */
+	public static function pairing() {
+		$alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+		for ($try = 0; $try < 20; $try++) {
+			$code = '';
+			for ($i = 0; $i < 6; $i++) {
+				$code .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+			}
+			if (get_transient(self::pair_key($code)) === false) {
+				set_transient(self::pair_key($code), ['org' => NBS_Auth::org_id(), 'user' => get_current_user_id()], self::PAIR_TTL);
+				return ['code' => substr($code, 0, 3) . '-' . substr($code, 3), 'expires_in' => self::PAIR_TTL];
+			}
+		}
+		return new WP_Error('nbs_pair', 'Kunde inte skapa en kod. Försök igen.', ['status' => 500]);
+	}
+
+	/** Tar en kod i bruk (engångs). Räknar felförsök per adress, så koder inte kan gissas fram. */
+	private static function pair_take($code) {
+		$ip   = isset($_SERVER['REMOTE_ADDR']) ? (string) $_SERVER['REMOTE_ADDR'] : '';
+		$fkey = 'nbs_pairfail_' . md5($ip);
+		$fails = (int) get_transient($fkey);
+		if ($fails >= 10) {
+			return new WP_Error('nbs_rate', 'För många försök.', ['status' => 429]);
+		}
+		$rec = strlen($code) === 6 ? get_transient(self::pair_key($code)) : false;
+		if (!is_array($rec)) {
+			set_transient($fkey, $fails + 1, 600);
+			return new WP_Error('nbs_pair', 'Koden stämmer inte eller har gått ut.', ['status' => 403]);
+		}
+		delete_transient(self::pair_key($code));
+		return $rec;
+	}
+
+	/** Id härlett ur den publika nyckeln: KV- och tre grupper om fyra tecken (samma uträkning som i firmware). */
+	public static function derive_id($pem) {
+		$alpha = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+		$h     = hash('sha256', (string) $pem, true);
+		$out   = '';
+		for ($i = 0; $i < 12; $i++) {
+			$out .= $alpha[ord($h[$i]) & 31];
+		}
+		return 'KV-' . substr($out, 0, 4) . '-' . substr($out, 4, 4) . '-' . substr($out, 8, 4);
+	}
+
+	private static function pair_new($id, $d, $body, $sig, $pair) {
+		global $wpdb;
+		$bad = new WP_Error('nbs_auth', 'Avvisad.', ['status' => 401]);
+		$pub = isset($d['pub']) && is_string($d['pub']) ? $d['pub'] : '';
+		if (!$pair || $pub === '' || strlen($pub) > 400 || ($d['id'] ?? '') !== $id || self::derive_id($pub) !== $id) {
+			return $bad;
+		}
+		if (!openssl_pkey_get_public($pub) || openssl_verify($body, $sig, $pub, OPENSSL_ALGO_SHA256) !== 1) {
+			return $bad;
+		}
+		$rec = self::pair_take($pair);
+		if (is_wp_error($rec)) {
+			return $rec;
+		}
+		$now = NBS_DB::now();
+		$wpdb->insert(self::t('devices'), [
+			'id' => $id, 'org_id' => $rec['org'], 'status' => 'aktiv', 'pubkey' => $pub, 'claimed_at' => $now,
+			'hw' => isset($d['hw']) ? sanitize_text_field((string) $d['hw']) : null, 'fw' => isset($d['fw']) ? sanitize_text_field((string) $d['fw']) : null,
+			'cal' => NBS_Repo::json(self::default_cal()), 'created_at' => $now, 'updated_at' => $now,
+		]);
+		return self::get($id);
+	}
+
+	private static function pair_claim($row, $pair) {
+		global $wpdb;
+		$rec = self::pair_take($pair);
+		if (is_wp_error($rec)) {
+			return $rec;
+		}
+		$now = NBS_DB::now();
+		$wpdb->update(self::t('devices'), ['org_id' => $rec['org'], 'status' => 'aktiv', 'claimed_at' => $now, 'updated_at' => $now, 'claim_hash' => null], ['id' => $row['id']]);
+		return self::get($row['id']);
 	}
 
 	private static function ingest_reply($row) {
