@@ -379,6 +379,7 @@ function ShareModal( { dev, onClose } ) {
 /* ------------------------------------------------------------------ Diagram */
 
 function LineChart( { points, series } ) {
+	const [ hover, setHover ] = useState( null );
 	const W = 720;
 	const H = 240;
 	const pad = { l: 46, r: 12, t: 12, b: 26 };
@@ -425,9 +426,31 @@ function LineChart( { points, series } ) {
 	const xt = [ 0, 1, 2, 3, 4 ].map( ( i ) => t0 + ( ( t1 - t0 ) * i ) / 4 );
 	const fmtY = ( v ) => v.toLocaleString( 'sv-SE', { maximumFractionDigits: Math.abs( hi - lo ) < 10 ? 1 : 0 } );
 	const fmtX = ( t ) => new Date( t ).toLocaleDateString( 'sv-SE', { day: 'numeric', month: 'short' } );
+	// Närmaste mätpunkt till pekaren (binärsökning på tid).
+	const onMove = ( e ) => {
+		const r = e.currentTarget.getBoundingClientRect();
+		const px = ( ( e.clientX - r.left ) / r.width ) * W;
+		const tt = t0 + ( ( px - pad.l ) / ( W - pad.l - pad.r ) ) * ( t1 - t0 );
+		let a = 0;
+		let b = rows.length - 1;
+		while ( b - a > 1 ) {
+			const m = ( a + b ) >> 1;
+			if ( rows[ m ].t < tt ) {
+				a = m;
+			} else {
+				b = m;
+			}
+		}
+		setHover( Math.abs( rows[ a ].t - tt ) <= Math.abs( rows[ b ].t - tt ) ? a : b );
+	};
+	const hv = hover !== null && rows[ hover ] ? rows[ hover ] : null;
+	const tipLines = hv ? series.map( ( s ) => ( { s, v: val( s, hv.p ) } ) ).filter( ( o ) => o.v !== null ) : [];
+	const tipW = 200;
+	const tipH = 22 + tipLines.length * 16;
+	const tipX = hv ? ( x( hv.t ) > W / 2 ? x( hv.t ) - tipW - 10 : x( hv.t ) + 10 ) : 0;
 	return (
 		<figure className="nbs-linechart">
-			<svg viewBox={ `0 0 ${ W } ${ H }` } role="img" aria-label={ series.map( ( s ) => s.label ).join( ', ' ) }>
+			<svg viewBox={ `0 0 ${ W } ${ H }` } role="img" aria-label={ series.map( ( s ) => s.label ).join( ', ' ) } onPointerMove={ onMove } onPointerLeave={ () => setHover( null ) } style={ { touchAction: 'pan-y' } }>
 				{ yt.map( ( v, i ) => (
 					<g key={ i }>
 						<line x1={ pad.l } x2={ W - pad.r } y1={ y( v ) } y2={ y( v ) } stroke="#E2CFAE" strokeWidth="1" />
@@ -436,7 +459,22 @@ function LineChart( { points, series } ) {
 				) ) }
 				{ xt.map( ( t, i ) => <text key={ i } x={ x( t ) } y={ H - 6 } textAnchor={ i === 0 ? 'start' : i === 4 ? 'end' : 'middle' } fontSize="11" fill="#5C4630">{ fmtX( t ) }</text> ) }
 				{ series.map( ( s ) => <path key={ s.key } d={ path( s ) } fill="none" stroke={ s.color } strokeWidth="2" strokeLinejoin="round" /> ) }
-			</svg>
+					{ hv && (
+						<g pointerEvents="none">
+							<line x1={ x( hv.t ) } x2={ x( hv.t ) } y1={ pad.t } y2={ H - pad.b } stroke="#5C4630" strokeWidth="1" strokeDasharray="3 3" />
+							{ tipLines.map( ( o ) => <circle key={ o.s.key } cx={ x( hv.t ) } cy={ y( o.v ) } r="4" fill={ o.s.color } stroke="#fff" strokeWidth="1.5" /> ) }
+							<rect x={ tipX } y={ pad.t } width={ tipW } height={ tipH } rx="6" fill="#FBF7EE" stroke="#E2CFAE" />
+							<text x={ tipX + 8 } y={ pad.t + 15 } fontSize="11" fontWeight="600" fill="#5C4630">
+								{ new Date( hv.t ).toLocaleString( 'sv-SE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } ) }
+							</text>
+							{ tipLines.map( ( o, i ) => (
+								<text key={ o.s.key } x={ tipX + 8 } y={ pad.t + 31 + i * 16 } fontSize="11" fill={ o.s.color }>
+									{ o.s.label + ': ' + o.v.toLocaleString( 'sv-SE', { maximumFractionDigits: o.s.scale ? 2 : 1 } ) }
+								</text>
+							) ) }
+						</g>
+					) }
+				</svg>
 			<figcaption className="nbs-linechart-legend">
 				{ series.map( ( s ) => <span key={ s.key }><i style={ { background: s.color } } />{ s.label }</span> ) }
 			</figcaption>
