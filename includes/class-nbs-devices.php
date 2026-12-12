@@ -513,7 +513,9 @@ class NBS_Devices {
 		}
 		if ((int) $d['seq'] <= (int) $row['last_seq']) {
 			// Dubblett eller gammal sändning: kvittera utan att spara så att enheten kan rensa sin buffert.
-			return self::ingest_reply($row);
+			// Enheten lever ändå: uppdatera senast sedd, och säg till att mätpunkterna inte sparades så att den behåller dem.
+			$wpdb->update(self::t('devices'), ['last_seen' => NBS_DB::now(), 'updated_at' => NBS_DB::now()], ['id' => $id]);
+			return self::ingest_reply($row, true);
 		}
 		$samples = array_slice($d['s'], 0, self::MAX_SAMPLES);
 		$step    = max(1, min(86400, (int) $d['step']));
@@ -657,8 +659,12 @@ class NBS_Devices {
 		return self::get($row['id']);
 	}
 
-	private static function ingest_reply($row) {
-		return ['now' => time(), 'interval' => (int) ($row['interval_s'] ?: 3600), 'ota' => null];
+	private static function ingest_reply($row, $dup = false) {
+		$out = ['now' => time(), 'interval' => (int) ($row['interval_s'] ?: 3600), 'ota' => null];
+		if ($dup) {
+			$out['dup'] = true;
+		}
+		return $out;
 	}
 
 	/* ------------------------------------------------------------ Demodata */
