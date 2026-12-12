@@ -104,6 +104,7 @@ class NBS_Devices {
 			'to'   => $r['t_out'] === null ? null : round((float) $r['t_out'], 1),
 			'tb'   => $r['t_batt'] === null ? null : round((float) $r['t_batt'], 1),
 			'rh'   => $r['rh'] === null ? null : round((float) $r['rh'], 1),
+			'rho'  => !isset($r['rh_out']) ? null : round((float) $r['rh_out'], 1),
 			'snd'  => $r['snd_rms'] === null ? null : round((float) $r['snd_rms'], 4),
 			'vb'   => $r['vb'] === null ? null : round((float) $r['vb'], 2),
 		];
@@ -242,7 +243,7 @@ class NBS_Devices {
 				$w = $avg('w');
 				$pts[] = [
 					'ts' => gmdate('Y-m-d\TH:i:s\Z', $b), 'raw' => null, 'w' => $w === null ? null : (int) round($w),
-					'ti' => $avg('ti'), 'to' => $avg('to'), 'tb' => $avg('tb'), 'rh' => $avg('rh'), 'snd' => $avg('snd'), 'vb' => $avg('vb'),
+					'ti' => $avg('ti'), 'to' => $avg('to'), 'tb' => $avg('tb'), 'rh' => $avg('rh'), 'rho' => $avg('rho'), 'snd' => $avg('snd'), 'vb' => $avg('vb'),
 				];
 			}
 		}

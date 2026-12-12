@@ -217,7 +217,7 @@ const RANGES = [ [ 2, '2 dygn' ], [ 7, '7 dygn' ], [ 30, '30 dygn' ], [ 90, '90 
 const CHARTS = [
 	[ 'w', 'Vikt', [ { key: 'w', label: 'Vikt (kg)', color: '#A8741A', scale: 0.001 } ] ],
 	[ 'temp', 'Temperatur', [ { key: 'ti', label: 'Inne i kupan (°C)', color: '#B4382E' }, { key: 'to', label: 'Ute (°C)', color: '#4A6B8A' } ] ],
-	[ 'rh', 'Fukt', [ { key: 'rh', label: 'Fukt inne (%)', color: '#4A5640' } ] ],
+	[ 'rh', 'Fukt', [ { key: 'rh', label: 'Fukt inne (%)', color: '#4A5640' }, { key: 'rho', label: 'Fukt ute (%)', color: '#4A6B8A' } ] ],
 	[ 'snd', 'Ljud', [ { key: 'snd', label: 'Ljudnivå (relativ)', color: '#6B4C8A' } ] ],
 ];
 
@@ -274,7 +274,7 @@ function Detail( { id } ) {
 			<div className="nbs-stats-row">
 				<div className="nbs-stat"><span>Vikt</span><strong>{ dev.calibrated ? kg( dev.latest && dev.latest.w ) : 'Ej kalibrerad' }</strong><small>24 tim: { signed( dev.trend_24h_g ) }</small></div>
 				<div className="nbs-stat"><span>Inne i kupan</span><strong>{ deg( dev.latest && dev.latest.ti ) }</strong><small>Fukt { dev.latest && dev.latest.rh !== null ? Math.round( dev.latest.rh ) + ' %' : '–' }</small></div>
-				<div className="nbs-stat"><span>Ute</span><strong>{ deg( dev.latest && dev.latest.to ) }</strong></div>
+				<div className="nbs-stat"><span>Ute</span><strong>{ deg( dev.latest && dev.latest.to ) }</strong><small>Fukt { dev.latest && dev.latest.rho != null ? Math.round( dev.latest.rho ) + ' %' : '–' }</small></div>
 				<div className="nbs-stat"><span>Batteri</span><strong>{ dev.battery_v ? dev.battery_v.toLocaleString( 'sv-SE', { minimumFractionDigits: 2 } ) + ' V' : '–' }</strong><small>Uppladdning varje { Math.round( dev.interval_s / 60 ) } min</small></div>
 			</div>
 			<section className="nbs-card nbs-dev-chart">
